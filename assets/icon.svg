@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#13202A"/>
+      <stop offset="1" stop-color="#0A1117"/>
+    </linearGradient>
+    <linearGradient id="bolt" x1="41" y1="28" x2="86" y2="95" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#55C7FF"/>
+      <stop offset="1" stop-color="#93EA2D"/>
+    </linearGradient>
+    <filter id="glow" x="27" y="19" width="74" height="89" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="5.5" result="blur"/>
+      <feColorMatrix in="blur" type="matrix" values="0 0 0 0 0.32 0 0 0 0 0.78 0 0 0 0 1 0 0 0 0.38 0"/>
+    </filter>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="28" fill="url(#bg)"/>
+  <rect x="8.75" y="8.75" width="110.5" height="110.5" rx="27.25" stroke="#20303B" stroke-width="1.5"/>
+  <g filter="url(#glow)">
+    <path d="M70.6 27L41 69.2H62.9L55.4 101L86.8 56.8H65.9L70.6 27Z" fill="url(#bolt)"/>
+  </g>
+  <path d="M70.6 27L41 69.2H62.9L55.4 101L86.8 56.8H65.9L70.6 27Z" fill="url(#bolt)"/>
+  <path d="M71.2 24.5C71.8 24.6 72.3 25.1 72.4 25.8L67.9 54.5H87C87.8 54.5 88.5 54.9 88.8 55.6C89.1 56.3 89 57.1 88.6 57.7L57.2 101.9C56.8 102.5 56.1 102.8 55.4 102.7C54.6 102.5 54.1 101.8 54.3 101L61 72H41C40.3 72 39.6 71.6 39.2 70.9C38.9 70.3 38.9 69.4 39.3 68.8L68.9 26.6C69.4 25.2 70.1 24.4 71.2 24.5ZM45.4 68.5H65.1L58.8 95.4L82.9 58H65.8C65.2 58 64.7 57.7 64.4 57.2C64 56.8 63.9 56.2 64 55.7L67.9 31.4L45.4 68.5Z" fill="#DDEBEE" fill-opacity=".12"/>
+</svg>

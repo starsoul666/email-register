@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "outlook email helper",
+  "version": "0.1.0",
+  "description": "Use a side panel to fill Microsoft signup.live.com registration fields for Outlook email signup.",
+  "permissions": [
+    "sidePanel",
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://signup.live.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "icons": {
+    "16": "assets/icons/icon-16.png",
+    "32": "assets/icons/icon-32.png",
+    "48": "assets/icons/icon-48.png",
+    "128": "assets/icons/icon-128.png"
+  },
+  "side_panel": {
+    "default_path": "sidepanel/sidepanel.html"
+  },
+  "action": {
+    "default_title": "Open outlook email helper",
+    "default_icon": {
+      "16": "assets/icons/icon-16.png",
+      "32": "assets/icons/icon-32.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://signup.live.com/*"
+      ],
+      "js": [
+        "content/signup-live.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
