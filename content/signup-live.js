@@ -21,12 +21,13 @@ const CONSENT_BUTTON_PATTERNS = [
   /agree.*continue/i,
   /accept.*continue/i
 ];
+const STEP_TRANSITION_DELAY_MS = 1400;
 const STEP_FIELD_GROUPS = [
   { key: "consent", label: "数据许可确认", fields: [] },
   { key: "username", label: "用户名", fields: ["memberName"] },
   { key: "password", label: "密码", fields: ["password"] },
-  { key: "name", label: "姓名", fields: ["firstName", "lastName"] },
-  { key: "birth", label: "生日", fields: ["countryRegion", "birthMonth", "birthDay", "birthYear"] }
+  { key: "birth", label: "生日", fields: ["countryRegion", "birthMonth", "birthDay", "birthYear"] },
+  { key: "name", label: "姓名", fields: ["firstName", "lastName"] }
 ];
 
 let fillTimer = null;
@@ -755,7 +756,7 @@ async function maybeAutoContinue(profile, source) {
   }
 
   lastAutoContinueSignature = signature;
-  await sleep(source === "sidepanel" ? 220 : 420);
+  await sleep(STEP_TRANSITION_DELAY_MS);
 
   const refreshedButton = step.key === "consent" ? findConsentButton() : findNextButton();
   if (!refreshedButton || isFieldLocked(refreshedButton) || hasVisibleBlockingError()) {

@@ -24,12 +24,13 @@ const STEP_DEFINITIONS = [
   { key: "username", title: "填写邮箱 / 用户名", skippable: false },
   { key: "password", title: "填写密码并继续", skippable: false },
   { key: "verification", title: "验证码 / 人工确认", skippable: true },
-  { key: "name", title: "填写姓名", skippable: false },
   { key: "birth", title: "填写生日", skippable: false },
+  { key: "name", title: "填写姓名", skippable: false },
   { key: "review", title: "结果确认", skippable: true }
 ];
 const STEP_INDEX_BY_KEY = Object.fromEntries(STEP_DEFINITIONS.map((step, index) => [step.key, index + 1]));
 const STEP_KEYS_FROM_PAGE = new Set(["consent", "username", "password", "name", "birth"]);
+const LAST_FORM_STEP_KEY = "name";
 const DEFAULT_PROFILE = {
   rawInput: "",
   emailPrefix: "",
@@ -777,11 +778,7 @@ function getEffectiveCurrentStepKey() {
     return getFallbackCurrentStepKey();
   }
 
-  if (!panelState.runtime.skippedSteps.includes(rawStepKey)) {
-    return rawStepKey;
-  }
-
-  return findNextStepKey(rawStepKey);
+  return rawStepKey;
 }
 
 function getCurrentAccountRecord() {
@@ -830,8 +827,8 @@ function deriveStepStatus(step) {
   if (step.key === "review") {
     if (currentRecord?.status === "success") return "completed";
     if (currentRecord?.status === "failed") return "failed";
-    if (panelState.runtime.running && currentIndex >= STEP_INDEX_BY_KEY.birth) return "running";
-    if (!panelState.runtime.running && currentIndex >= STEP_INDEX_BY_KEY.birth) return "stopped";
+    if (panelState.runtime.running && currentIndex >= STEP_INDEX_BY_KEY[LAST_FORM_STEP_KEY]) return "running";
+    if (!panelState.runtime.running && currentIndex >= STEP_INDEX_BY_KEY[LAST_FORM_STEP_KEY]) return "stopped";
     return "pending";
   }
 
@@ -1012,7 +1009,7 @@ function logPageTransition(response = {}) {
   void savePanelState().catch(() => {});
 
   if (!response.supported) {
-    if (panelState.runtime.running && panelState.visitedStepKeys.has("birth")) {
+    if (panelState.runtime.running && panelState.visitedStepKeys.has(LAST_FORM_STEP_KEY)) {
       const status = isLikelySuccessUrl(response.url) ? "success" : "pending";
       const message = status === "success"
         ? "页面已跳转到微软账号后续页面，判定为注册成功。"
