@@ -21,7 +21,14 @@ const CONSENT_BUTTON_PATTERNS = [
   /agree.*continue/i,
   /accept.*continue/i
 ];
-const STEP_TRANSITION_DELAY_MS = 1400;
+const VERIFICATION_PAGE_PATTERNS = [
+  /证明你不是机器人/,
+  /verify you are not a robot/i,
+  /长按该按钮/,
+  /press and hold/i
+];
+const AUTO_FILL_SOURCES = new Set(["sidepanel", "message", "manual-fill", "header-start", "header-auto-run", "header-reset"]);
+const STEP_TRANSITION_DELAY_MS = 3000;
 const STEP_FIELD_GROUPS = [
   { key: "consent", label: "数据许可确认", fields: [] },
   { key: "username", label: "用户名", fields: ["memberName"] },
@@ -58,21 +65,27 @@ const FIELD_CONFIGS = {
     label: "名",
     selectors: [
       "#FirstName",
+      "#firstNameInput",
       '[name="FirstName"]',
+      '[name="firstNameInput"]',
       'input[aria-label="First name"]',
-      'input[placeholder="First name"]'
+      'input[placeholder="First name"]',
+      'input[id*="firstName" i]'
     ],
-    labelPatterns: [/^first name$/i]
+    labelPatterns: [/^first name$/i, /^名字$/, /^名$/]
   },
   lastName: {
     label: "姓",
     selectors: [
       "#LastName",
+      "#lastNameInput",
       '[name="LastName"]',
+      '[name="lastNameInput"]',
       'input[aria-label="Last name"]',
-      'input[placeholder="Last name"]'
+      'input[placeholder="Last name"]',
+      'input[id*="lastName" i]'
     ],
-    labelPatterns: [/^last name$/i]
+    labelPatterns: [/^last name$/i, /^姓氏$/, /^姓$/]
   },
   countryRegion: {
     label: "国家/地区",
@@ -552,6 +565,11 @@ function isConsentPage() {
   return Boolean(findConsentButton()) && /个人数据导出许可|data export permission|personal data/i.test(pageText);
 }
 
+function isVerificationPage() {
+  const pageText = normalizeWhitespace(document.body?.innerText || "");
+  return VERIFICATION_PAGE_PATTERNS.some((pattern) => pattern.test(pageText));
+}
+
 function getVisibleFieldElement(kind) {
   return findField(FIELD_CONFIGS[kind]);
 }
@@ -615,6 +633,16 @@ function detectCurrentStep(profile) {
       visibleFields: [],
       actionButton: findConsentButton(),
       completed: Boolean(findConsentButton())
+    };
+  }
+
+  if (isVerificationPage()) {
+    return {
+      key: "verification",
+      label: "验证码 / 人工确认",
+      visibleFields: [],
+      actionButton: null,
+      completed: false
     };
   }
 
@@ -693,6 +721,17 @@ function getStepStatus(profile) {
       missingFields: [],
       errors,
       canContinue: Boolean(step.actionButton && !isFieldLocked(step.actionButton) && !errors.length)
+    };
+  }
+
+  if (step.key === "verification") {
+    return {
+      stepKey: step.key,
+      stepLabel: step.label,
+      completed: false,
+      missingFields: [],
+      errors,
+      canContinue: false
     };
   }
 
@@ -882,7 +921,7 @@ async function performFill({ force = false, source = "auto" } = {}) {
 
   try {
     const profile = await getStoredProfile();
-    if (source === "auto" && (!profile.autoFill || !profile.runtimeRunning)) {
+    if (!AUTO_FILL_SOURCES.has(String(source || "")) && (!profile.autoFill || !profile.runtimeRunning)) {
       return {
         ok: true,
         filledCount: 0,
@@ -936,6 +975,18 @@ function scheduleAutoFill(reason) {
   }, 250);
 }
 
+function clearPageStorage() {
+  try {
+    window.localStorage.clear();
+  } catch {}
+
+  try {
+    window.sessionStorage.clear();
+  } catch {}
+
+  return { ok: true };
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === "SIGNUP_PING") {
     inspectPageState().then(sendResponse);
@@ -948,6 +999,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       source: message?.payload?.source || "message"
     }).then(sendResponse);
     return true;
+  }
+
+  if (message?.type === "CLEAR_PAGE_STORAGE") {
+    sendResponse(clearPageStorage());
+    return false;
   }
 
   return false;

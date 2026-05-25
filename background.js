@@ -1,5 +1,6 @@
 const SUPPORTED_HOST_PATTERN = /^https:\/\/signup\.live\.com\//i;
 const SIGNUP_URL = "https://signup.live.com/signup";
+const SIGNUP_ORIGIN = "https://signup.live.com";
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
@@ -185,6 +186,27 @@ async function navigateToSignupPageAndFill(source = "sidepanel") {
   }
 }
 
+async function clearSignupSiteData() {
+  const signupTabs = await chrome.tabs.query({ url: ["https://signup.live.com/*"] }).catch(() => []);
+  await Promise.allSettled((signupTabs || []).map((tab) => {
+    if (!tab?.id) return Promise.resolve();
+    return chrome.tabs.sendMessage(tab.id, { type: "CLEAR_PAGE_STORAGE" });
+  }));
+
+  await chrome.browsingData.remove(
+    { origins: [SIGNUP_ORIGIN] },
+    {
+      cookies: true,
+      localStorage: true
+    }
+  );
+
+  return {
+    ok: true,
+    clearedTabs: Array.isArray(signupTabs) ? signupTabs.length : 0
+  };
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === "PING_ACTIVE_SIGNUP_TAB") {
     pingActiveSignupTab().then(sendResponse);
@@ -201,6 +223,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message?.type === "OPEN_SIGNUP_PAGE_AND_FILL") {
     navigateToSignupPageAndFill(message?.payload?.source || "sidepanel").then(sendResponse);
+    return true;
+  }
+
+  if (message?.type === "CLEAR_SIGNUP_SITE_DATA") {
+    clearSignupSiteData().then(sendResponse).catch((error) => {
+      sendResponse({
+        ok: false,
+        reason: error instanceof Error ? error.message : String(error || "Unknown error")
+      });
+    });
     return true;
   }
 

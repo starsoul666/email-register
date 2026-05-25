@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "description": "Use a side panel to fill Microsoft signup.live.com registration fields for Outlook email signup.",
   "permissions": [
+    "browsingData",
     "sidePanel",
     "storage",
     "tabs"

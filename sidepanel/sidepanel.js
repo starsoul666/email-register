@@ -23,14 +23,15 @@ const STEP_DEFINITIONS = [
   { key: "consent", title: "同意数据许可", skippable: false },
   { key: "username", title: "填写邮箱 / 用户名", skippable: false },
   { key: "password", title: "填写密码并继续", skippable: false },
-  { key: "verification", title: "验证码 / 人工确认", skippable: true },
   { key: "birth", title: "填写生日", skippable: false },
   { key: "name", title: "填写姓名", skippable: false },
+  { key: "verification", title: "验证码 / 人工确认", skippable: true },
   { key: "review", title: "结果确认", skippable: true }
 ];
 const STEP_INDEX_BY_KEY = Object.fromEntries(STEP_DEFINITIONS.map((step, index) => [step.key, index + 1]));
 const STEP_KEYS_FROM_PAGE = new Set(["consent", "username", "password", "name", "birth"]);
-const LAST_FORM_STEP_KEY = "name";
+const LAST_SIGNUP_FORM_STEP_KEY = "name";
+const PRE_REVIEW_STEP_KEY = "verification";
 const DEFAULT_PROFILE = {
   rawInput: "",
   emailPrefix: "",
@@ -38,6 +39,7 @@ const DEFAULT_PROFILE = {
   memberName: "",
   password: "",
   fullName: "",
+  englishFullName: "",
   firstName: "",
   lastName: "",
   birthDate: "",
@@ -75,8 +77,9 @@ const COMPOUND_SURNAMES = [
 ];
 const KEY_ALIASES = {
   fullName: ["姓名", "名字", "name", "full_name", "fullName"],
-  firstName: ["名", "first_name", "firstName", "givenName", "given_name"],
-  lastName: ["姓", "last_name", "lastName", "surname", "familyName", "family_name"],
+  englishFullName: ["英文姓名", "english_name", "englishFullName", "englishName"],
+  firstName: ["名", "英文名", "英文名字", "first_name", "firstName", "givenName", "given_name", "englishFirstName"],
+  lastName: ["姓", "英文姓", "last_name", "lastName", "surname", "familyName", "family_name", "englishLastName"],
   birthDate: ["出生日期", "生日", "birthDate", "birth_date", "dob", "dateOfBirth"],
   gender: ["性别", "gender", "sex"],
   memberName: ["邮箱", "邮箱账号", "电子邮箱", "账号", "用户名", "email", "memberName", "username", "account"],
@@ -150,6 +153,12 @@ const TEST_GIVEN_NAMES = [
   "晨曦", "子涵", "宇轩", "梓萌", "佳宁", "嘉豪", "思远", "可欣", "浩然", "雨桐", "泽宇", "欣怡"
 ];
 const TEST_GENDERS = ["male", "female"];
+const TEST_ENGLISH_LAST_NAMES = ["Smith", "Johnson", "Brown", "Taylor", "Wilson", "Davis", "Miller", "Moore", "Clark", "Walker"];
+const TEST_ENGLISH_FIRST_NAMES = {
+  male: ["James", "Liam", "Noah", "Ethan", "Lucas", "Mason", "Henry", "Logan", "Leo", "Owen"],
+  female: ["Emma", "Olivia", "Sophia", "Ava", "Mia", "Chloe", "Lily", "Grace", "Ella", "Zoe"],
+  other: ["Alex", "Jordan", "Taylor", "Casey", "Morgan"]
+};
 
 function normalizeWhitespace(value = "") {
   return String(value || "").replace(/\s+/g, " ").trim();
@@ -403,6 +412,12 @@ function buildResolvedProfile() {
     if (!mappedProfile.lastName) next.lastName = derived.lastName;
   }
 
+  if (mappedProfile.englishFullName && (!mappedProfile.firstName || !mappedProfile.lastName)) {
+    const derived = splitFullName(mappedProfile.englishFullName);
+    if (!mappedProfile.firstName) next.firstName = derived.firstName;
+    if (!mappedProfile.lastName) next.lastName = derived.lastName;
+  }
+
   if (mappedProfile.birthDate) {
     Object.assign(next, parseBirthDate(mappedProfile.birthDate));
   }
@@ -414,6 +429,7 @@ function buildResolvedProfile() {
   next.memberName = normalizeWhitespace(next.memberName);
   next.password = String(next.password || "").trim();
   next.fullName = normalizeWhitespace(next.fullName);
+  next.englishFullName = normalizeWhitespace(next.englishFullName);
   next.firstName = normalizeWhitespace(next.firstName);
   next.lastName = normalizeWhitespace(next.lastName);
   next.birthDate = next.birthDate || "";
@@ -478,7 +494,7 @@ function updateNamePreview() {
   const previewFirst = normalizeWhitespace(firstName) || derived.firstName;
   const previewLast = normalizeWhitespace(lastName) || derived.lastName;
   elements.namePreview.textContent = previewFirst || previewLast
-    ? `预计填写：名 ${previewFirst || "未识别"} / 姓 ${previewLast || "未识别"}`
+    ? `预计填写英文名：${previewFirst || "未识别"} / ${previewLast || "未识别"}`
     : "";
 }
 
@@ -827,8 +843,8 @@ function deriveStepStatus(step) {
   if (step.key === "review") {
     if (currentRecord?.status === "success") return "completed";
     if (currentRecord?.status === "failed") return "failed";
-    if (panelState.runtime.running && currentIndex >= STEP_INDEX_BY_KEY[LAST_FORM_STEP_KEY]) return "running";
-    if (!panelState.runtime.running && currentIndex >= STEP_INDEX_BY_KEY[LAST_FORM_STEP_KEY]) return "stopped";
+    if (panelState.runtime.running && currentIndex >= STEP_INDEX_BY_KEY[PRE_REVIEW_STEP_KEY]) return "running";
+    if (!panelState.runtime.running && currentIndex >= STEP_INDEX_BY_KEY[PRE_REVIEW_STEP_KEY]) return "stopped";
     return "pending";
   }
 
@@ -1009,7 +1025,7 @@ function logPageTransition(response = {}) {
   void savePanelState().catch(() => {});
 
   if (!response.supported) {
-    if (panelState.runtime.running && panelState.visitedStepKeys.has(LAST_FORM_STEP_KEY)) {
+    if (panelState.runtime.running && panelState.visitedStepKeys.has(LAST_SIGNUP_FORM_STEP_KEY)) {
       const status = isLikelySuccessUrl(response.url) ? "success" : "pending";
       const message = status === "success"
         ? "页面已跳转到微软账号后续页面，判定为注册成功。"
@@ -1114,6 +1130,10 @@ async function requestOpenSignupPageAndFill(source) {
       source: source || "sidepanel"
     }
   });
+}
+
+async function requestClearSignupSiteData() {
+  return chrome.runtime.sendMessage({ type: "CLEAR_SIGNUP_SITE_DATA" });
 }
 
 function formatResultDiagnostics(result = {}) {
@@ -1221,10 +1241,13 @@ function buildGeneratedPassword() {
 }
 
 function buildGeneratedProfile() {
-  const lastName = randomItem(TEST_SURNAMES);
-  const firstName = randomItem(TEST_GIVEN_NAMES);
-  const fullName = `${lastName}${firstName}`;
   const gender = randomItem(TEST_GENDERS);
+  const lastNameZh = randomItem(TEST_SURNAMES);
+  const firstNameZh = randomItem(TEST_GIVEN_NAMES);
+  const fullName = `${lastNameZh}${firstNameZh}`;
+  const englishFirstName = randomItem(TEST_ENGLISH_FIRST_NAMES[gender] || TEST_ENGLISH_FIRST_NAMES.other);
+  const englishLastName = randomItem(TEST_ENGLISH_LAST_NAMES);
+  const englishFullName = `${englishFirstName} ${englishLastName}`;
   const year = 1992 + Math.floor(Math.random() * 10);
   const month = 1 + Math.floor(Math.random() * 12);
   const day = 1 + Math.floor(Math.random() * 28);
@@ -1239,6 +1262,7 @@ function buildGeneratedProfile() {
   return {
     rawInput: [
       `姓名: ${fullName}`,
+      `英文姓名: ${englishFullName}`,
       `出生日期: ${birthDate}`,
       `性别: ${gender === "male" ? "男" : "女"}`,
       `邮箱: ${memberName}`,
@@ -1249,8 +1273,9 @@ function buildGeneratedProfile() {
     memberName,
     password,
     fullName,
-    firstName,
-    lastName,
+    englishFullName,
+    firstName: englishFirstName,
+    lastName: englishLastName,
     birthDate,
     birthYear: String(year),
     birthMonth: String(month),
@@ -1361,12 +1386,23 @@ async function handleReset() {
 
   try {
     await saveProfile(false);
+    setStatus("正在清空 signup.live.com 的 Cookie 与页面存储。");
+    const clearResponse = await requestClearSignupSiteData().catch((error) => ({
+      ok: false,
+      reason: error instanceof Error ? error.message : String(error || "Unknown error")
+    }));
+    if (!clearResponse?.ok) {
+      setStatus(clearResponse?.reason || "清理站点数据失败。", "error");
+      appendLog({ level: "error", step: 1, message: `清理站点数据失败：${clearResponse?.reason || "Unknown error"}` });
+      return;
+    }
+
     panelState.visitedStepKeys = new Set();
     panelState.lastPageSignature = "";
     panelState.page = { supported: false, status: {} };
     await savePanelState();
     await saveRuntime({ running: false, skippedSteps: [] });
-    appendLog({ level: "warn", step: 1, message: "已确认重置流程，将从第 1 个节点重新开始。" });
+    appendLog({ level: "warn", step: 1, message: "已清空 signup.live.com 的 Cookie、localStorage、sessionStorage，并从第 1 个节点重新开始。" });
     await beginFlowFromSignupPage({
       skippedSteps: [],
       source: "header-reset",
