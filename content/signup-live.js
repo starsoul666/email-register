@@ -28,7 +28,12 @@ const VERIFICATION_PAGE_PATTERNS = [
   /press and hold/i
 ];
 const AUTO_FILL_SOURCES = new Set(["sidepanel", "message", "manual-fill", "header-start", "header-auto-run", "header-reset"]);
-const STEP_TRANSITION_DELAY_MS = 3000;
+const STEP_TRANSITION_DELAY_MIN_MS = 2500;
+const STEP_TRANSITION_DELAY_MAX_MS = 6000;
+const HUMAN_TYPING_DELAY_MIN_MS = 80;
+const HUMAN_TYPING_DELAY_MAX_MS = 220;
+const FIELD_PAUSE_DELAY_MIN_MS = 400;
+const FIELD_PAUSE_DELAY_MAX_MS = 1200;
 const STEP_FIELD_GROUPS = [
   { key: "consent", label: "数据许可确认", fields: [] },
   { key: "username", label: "用户名", fields: ["memberName"] },
@@ -40,6 +45,7 @@ const STEP_FIELD_GROUPS = [
 let fillTimer = null;
 let isFilling = false;
 let lastAutoContinueSignature = "";
+let verificationAutomationPaused = false;
 
 const FIELD_CONFIGS = {
   memberName: {
@@ -171,6 +177,16 @@ function sleep(ms) {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
+function randomBetween(min, max) {
+  const lower = Math.max(0, Number(min) || 0);
+  const upper = Math.max(lower, Number(max) || lower);
+  return lower + Math.floor(Math.random() * (upper - lower + 1));
+}
+
+function sleepRandom(min, max) {
+  return sleep(randomBetween(min, max));
+}
+
 function isVisible(element) {
   if (!element || !element.isConnected) return false;
   const style = window.getComputedStyle(element);
@@ -199,6 +215,40 @@ function dispatchInputEvents(element) {
   element.dispatchEvent(new Event("input", { bubbles: true }));
   element.dispatchEvent(new Event("change", { bubbles: true }));
   element.dispatchEvent(new Event("blur", { bubbles: true }));
+}
+
+function dispatchKeyboardEvent(element, type, key) {
+  element.dispatchEvent(new KeyboardEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    key
+  }));
+}
+
+function dispatchBeforeInputEvent(element, data) {
+  const event = typeof InputEvent === "function"
+    ? new InputEvent("beforeinput", {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      data,
+      inputType: "insertText"
+    })
+    : new Event("beforeinput", { bubbles: true, cancelable: true, composed: true });
+  element.dispatchEvent(event);
+}
+
+function dispatchInputTypingEvent(element, data) {
+  const event = typeof InputEvent === "function"
+    ? new InputEvent("input", {
+      bubbles: true,
+      composed: true,
+      data,
+      inputType: "insertText"
+    })
+    : new Event("input", { bubbles: true, composed: true });
+  element.dispatchEvent(event);
 }
 
 function isFieldLocked(element) {
@@ -328,15 +378,40 @@ function getMemberNameValue(profile) {
   return parts.raw;
 }
 
-function fillTextLikeField(element, value, options) {
+async function fillTextLikeField(element, value, options) {
   const { force = false, interactive = false } = options || {};
   if (!element || !value || isFieldLocked(element)) return false;
   if (!shouldOverwrite(element, value, force)) return false;
-  if (interactive) {
-    element.focus();
+  element.focus();
+
+  const targetValue = String(value ?? "");
+  const currentValue = String(element.value ?? "");
+
+  if (currentValue && currentValue !== targetValue) {
+    if (!force) return false;
+    setNativeValue(element, "");
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+    element.dispatchEvent(new Event("change", { bubbles: true }));
+    await sleepRandom(HUMAN_TYPING_DELAY_MIN_MS, HUMAN_TYPING_DELAY_MAX_MS);
   }
-  setNativeValue(element, value);
-  dispatchInputEvents(element);
+
+  for (let index = 0; index < targetValue.length; index += 1) {
+    const nextChar = targetValue[index];
+    const nextValue = targetValue.slice(0, index + 1);
+    dispatchKeyboardEvent(element, "keydown", nextChar);
+    dispatchKeyboardEvent(element, "keypress", nextChar);
+    dispatchBeforeInputEvent(element, nextChar);
+    setNativeValue(element, nextValue);
+    dispatchInputTypingEvent(element, nextChar);
+    dispatchKeyboardEvent(element, "keyup", nextChar);
+    await sleepRandom(HUMAN_TYPING_DELAY_MIN_MS, HUMAN_TYPING_DELAY_MAX_MS);
+  }
+
+  element.dispatchEvent(new Event("change", { bubbles: true }));
+  if (interactive) {
+    await sleepRandom(HUMAN_TYPING_DELAY_MIN_MS, HUMAN_TYPING_DELAY_MAX_MS);
+  }
+  element.dispatchEvent(new Event("blur", { bubbles: true }));
   return true;
 }
 
@@ -570,6 +645,11 @@ function isVerificationPage() {
   return VERIFICATION_PAGE_PATTERNS.some((pattern) => pattern.test(pageText));
 }
 
+function syncVerificationAutomationState() {
+  verificationAutomationPaused = isVerificationPage();
+  return verificationAutomationPaused;
+}
+
 function getVisibleFieldElement(kind) {
   return findField(FIELD_CONFIGS[kind]);
 }
@@ -795,7 +875,11 @@ async function maybeAutoContinue(profile, source) {
   }
 
   lastAutoContinueSignature = signature;
-  await sleep(STEP_TRANSITION_DELAY_MS);
+  await sleepRandom(STEP_TRANSITION_DELAY_MIN_MS, STEP_TRANSITION_DELAY_MAX_MS);
+
+  if (syncVerificationAutomationState()) {
+    return { clicked: false, reason: "Manual verification detected. Automation is paused." };
+  }
 
   const refreshedButton = step.key === "consent" ? findConsentButton() : findNextButton();
   if (!refreshedButton || isFieldLocked(refreshedButton) || hasVisibleBlockingError()) {
@@ -807,6 +891,7 @@ async function maybeAutoContinue(profile, source) {
 }
 
 async function inspectPageState() {
+  syncVerificationAutomationState();
   const profile = await getStoredProfile();
   const status = getStepStatus(profile);
   return {
@@ -860,7 +945,7 @@ async function fillField(kind, profile, options) {
   if (!element) return false;
 
   if (kind === "memberName") {
-    const filledMember = fillTextLikeField(element, getMemberNameValue(profile), options);
+    const filledMember = await fillTextLikeField(element, getMemberNameValue(profile), options);
     const filledDomain = fillMemberDomain(profile, options);
     return filledMember || filledDomain;
   }
@@ -920,6 +1005,25 @@ async function performFill({ force = false, source = "auto" } = {}) {
   isFilling = true;
 
   try {
+    if (syncVerificationAutomationState()) {
+      const profile = await getStoredProfile();
+      const stepStatus = getStepStatus(profile);
+      return {
+        ok: true,
+        filledCount: 0,
+        filledFields: [],
+        step: stepStatus.stepKey,
+        stepLabel: stepStatus.stepLabel,
+        missingFields: stepStatus.missingFields,
+        errors: stepStatus.errors,
+        canContinue: false,
+        continued: false,
+        continueStep: "",
+        continueReason: "Manual verification detected. Automation is paused.",
+        message: "已进入人工验证，请在页面中手工长按完成验证。"
+      };
+    }
+
     const profile = await getStoredProfile();
     if (!AUTO_FILL_SOURCES.has(String(source || "")) && (!profile.autoFill || !profile.runtimeRunning)) {
       return {
@@ -941,6 +1045,7 @@ async function performFill({ force = false, source = "auto" } = {}) {
     for (const fieldName of Object.keys(FIELD_CONFIGS)) {
       if (await fillField(fieldName, profile, fieldOptions)) {
         filledFields.push(FIELD_CONFIGS[fieldName].label);
+        await sleepRandom(FIELD_PAUSE_DELAY_MIN_MS, FIELD_PAUSE_DELAY_MAX_MS);
       }
     }
 
@@ -970,6 +1075,9 @@ async function performFill({ force = false, source = "auto" } = {}) {
 
 function scheduleAutoFill(reason) {
   clearTimeout(fillTimer);
+  if (syncVerificationAutomationState()) {
+    return;
+  }
   fillTimer = window.setTimeout(() => {
     performFill({ force: false, source: reason }).catch(() => {});
   }, 250);

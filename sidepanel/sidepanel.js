@@ -1045,6 +1045,13 @@ function logPageTransition(response = {}) {
     return;
   }
 
+  if (status.stepKey === "verification") {
+    const message = "已进入人工验证，请切回注册页手工长按完成验证，当前脚本已静默。";
+    void updateCurrentAccountRecord("pending", message).catch(() => {});
+    appendLog({ level: "warn", step: stepNumber, message });
+    return;
+  }
+
   if (status.stepLabel) {
     const message = Array.isArray(status.missingFields) && status.missingFields.length
       ? `当前步骤：${status.stepLabel}，待补字段：${status.missingFields.join("、")}`
@@ -1080,8 +1087,12 @@ async function refreshPageStatus() {
   logPageTransition(response);
 
   if (response.supported) {
-    const diagnostic = formatPageDiagnostics(response.status || {});
-    setPageStatus(diagnostic ? `当前标签页可填写｜${diagnostic}` : "当前标签页可填写", "supported");
+    if (response.status?.stepKey === "verification") {
+      setPageStatus("Manual verification required. Return to the signup page and press/hold manually. Automation is paused.", "supported");
+    } else {
+      const diagnostic = formatPageDiagnostics(response.status || {});
+      setPageStatus(diagnostic ? `当前标签页可填写｜${diagnostic}` : "当前标签页可填写", "supported");
+    }
   } else {
     setPageStatus("当前不在注册页，点击开始会新开 signup.live.com 注册页。", "idle");
   }
