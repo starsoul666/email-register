@@ -55,7 +55,7 @@
         </div>
         <ol class="help-list">
           <li>先在面板填写或粘贴资料，保存后点击“自动运行”。</li>
-          <li>“自动运行”会从当前节点继续执行后续步骤；“重置”会从第 1 个节点重新开始。</li>
+          <li>“自动运行”会从当前节点继续执行后续步骤；“重置”会重新生成一组资料，并从第 1 个节点重新开始。</li>
           <li>“停止”会立即终止后续自动动作。</li>
           <li>底部流程区会展示当前步骤，验证码 / 人工确认等步骤可手动标记跳过。</li>
         </ol>
@@ -257,7 +257,7 @@
           <span class="modal-title">重置流程</span>
           <button id="btn-reset-confirm-close" class="modal-close" type="button" aria-label="关闭">×</button>
         </div>
-        <p id="reset-confirm-message" class="modal-message">确认从第 1 个节点重新开始吗？当前流程进度会被清空。</p>
+        <p id="reset-confirm-message" class="modal-message">确认重置流程吗？当前流程进度会被清空，并重新生成一组测试资料。</p>
         <div class="modal-actions">
           <button id="btn-reset-confirm-cancel" class="btn btn-ghost btn-sm" type="button">取消</button>
           <button id="btn-reset-confirm-submit" class="btn btn-outline btn-sm" type="button">确认重置</button>
@@ -265,6 +265,7 @@
       </div>
     </div>
 
+    <script src="profile-utils.js"></script>
     <script src="sidepanel.js"></script>
   </body>
 </html>

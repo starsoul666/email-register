@@ -85,6 +85,14 @@ const KEY_ALIASES = {
   memberName: ["邮箱", "邮箱账号", "电子邮箱", "账号", "用户名", "email", "memberName", "username", "account"],
   password: ["邮箱密码", "密码", "password", "pass"]
 };
+const profileUtils = globalThis.SidepanelProfileUtils || {};
+const mergeGeneratedProfileForReset = typeof profileUtils.mergeGeneratedProfileForReset === "function"
+  ? profileUtils.mergeGeneratedProfileForReset
+  : (currentProfile = {}, generatedProfile = {}) => ({
+    ...generatedProfile,
+    autoFill: currentProfile.autoFill !== false,
+    autoContinue: currentProfile.autoContinue !== false
+  });
 
 const elements = {
   helpPanel: document.getElementById("help-panel"),
@@ -815,7 +823,7 @@ function openResetConfirmModal() {
   if (resetConfirmResolver) {
     closeResetConfirmModal(false);
   }
-  elements.resetConfirmMessage.textContent = "确认从第 1 个节点重新开始吗？当前流程进度会被清空。";
+  elements.resetConfirmMessage.textContent = "确认重置流程吗？当前流程进度会被清空，并重新生成一组测试资料。";
   elements.resetConfirmModal.hidden = false;
   return new Promise((resolve) => {
     resetConfirmResolver = resolve;
@@ -1303,6 +1311,16 @@ async function handleGenerateData() {
   appendLog({ level: "ok", message: `已生成测试资料，邮箱类型：${generated.emailType}` });
 }
 
+async function regenerateProfileForReset() {
+  const currentProfile = panelState.profile || collectFormProfile();
+  const generated = buildGeneratedProfile();
+  const nextProfile = mergeGeneratedProfileForReset(currentProfile, generated);
+  applyProfileToForm(nextProfile);
+  await saveProfile(false);
+  appendLog({ level: "ok", step: 1, message: `重置后已重新生成测试资料：${nextProfile.memberName}` });
+  return nextProfile;
+}
+
 async function beginFlowFromSignupPage(options = {}) {
   const skippedSteps = Array.isArray(options.skippedSteps)
     ? options.skippedSteps
@@ -1411,6 +1429,7 @@ async function handleReset() {
     panelState.visitedStepKeys = new Set();
     panelState.lastPageSignature = "";
     panelState.page = { supported: false, status: {} };
+    await regenerateProfileForReset();
     await savePanelState();
     await saveRuntime({ running: false, skippedSteps: [] });
     appendLog({ level: "warn", step: 1, message: "已清空 signup.live.com 的 Cookie、localStorage、sessionStorage，并从第 1 个节点重新开始。" });
