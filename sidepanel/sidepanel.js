@@ -578,7 +578,15 @@ function renderAccountRecords() {
   elements.recordsList.innerHTML = records.map((record) => `
     <article class="record-row">
       <div class="record-row-top">
-        <span class="record-email" title="${escapeHtml(record.memberName)}">${escapeHtml(record.memberName)}</span>
+        <div class="record-email-wrap">
+          <span class="record-email" title="${escapeHtml(record.memberName)}">${escapeHtml(record.memberName)}</span>
+          <button class="record-email-copy" type="button" data-copy-email="${escapeHtml(record.memberName)}" title="复制邮箱" aria-label="复制邮箱">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+          </button>
+        </div>
         <div class="record-row-side">
           <span class="record-status record-status-${escapeHtml(record.status)}">${escapeHtml(RECORD_STATUS_LABELS[record.status] || "待确认")}</span>
           <span class="record-time">${escapeHtml(formatRecordMetaTime(record.updatedAt))}</span>
@@ -590,6 +598,22 @@ function renderAccountRecords() {
       </div>
     </article>
   `).join("");
+
+  elements.recordsList.querySelectorAll("[data-copy-email]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const email = String(button.getAttribute("data-copy-email") || "");
+      if (!email) return;
+      navigator.clipboard.writeText(email).then(() => {
+        button.classList.add("copied");
+        button.title = "已复制";
+        setStatus("已复制邮箱到剪贴板");
+        setTimeout(() => {
+          button.classList.remove("copied");
+          button.title = "复制邮箱";
+        }, 1500);
+      }).catch(() => {});
+    });
+  });
 }
 
 function updateRecordsPanelUi() {
@@ -894,6 +918,10 @@ function deriveStepStatus(step) {
     return "skipped";
   }
 
+  if (panelState.visitedStepKeys.has(step.key) && step.key !== currentStepKey) {
+    return "completed";
+  }
+
   if (currentIndex > stepIndex && panelState.page.supported) {
     if (step.skippable && !panelState.visitedStepKeys.has(step.key) && step.key !== "review") {
       return "skipped";
@@ -947,11 +975,17 @@ function renderSteps() {
       ? `跳过到下一步：${findStepTitle(nextStepKey)}`
       : "跳过到下一步";
     const statusMeta = getStepStatusMeta(status);
+    const isReviewStep = step.key === "review";
+    const currentRecord = getCurrentAccountRecord();
+    const canMarkSuccess = isReviewStep && currentRecord && currentRecord.status === "pending";
     return `
       <div class="step-row ${status}" data-step-key="${escapeHtml(step.key)}">
         <div class="step-indicator"><span class="step-num">${stepNumber}</span></div>
         <button class="step-btn" type="button" disabled>${escapeHtml(step.title)}</button>
         <div class="step-actions">
+          ${canMarkSuccess ? `
+            <button class="step-confirm-btn" type="button" data-step-confirm="success" title="确认注册成功" aria-label="确认注册成功">✓</button>
+          ` : ""}
           ${canAdvance ? `
             <button class="step-next-btn" type="button" data-step-advance="${escapeHtml(step.key)}" title="${escapeHtml(advanceTitle)}" aria-label="${escapeHtml(advanceTitle)}">
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -987,6 +1021,15 @@ function renderSteps() {
         message: `已跳过当前步骤：${findStepTitle(stepKey)}，切换到下一步：${findStepTitle(nextStepKey)}`
       });
       await saveRuntime({ skippedSteps: Array.from(skippedSteps) });
+    });
+  });
+
+  // 确认成功按钮
+  elements.stepsList.querySelectorAll("[data-step-confirm='success']").forEach((button) => {
+    button.addEventListener("click", async () => {
+      await updateCurrentAccountRecord("success", "用户手动确认注册成功。");
+      appendLog({ level: "ok", step: STEP_DEFINITIONS.length, message: "用户手动确认账号注册成功。" });
+      renderSteps();
     });
   });
 }
@@ -1059,7 +1102,12 @@ function logPageTransition(response = {}) {
   void savePanelState().catch(() => {});
 
   if (!response.supported) {
-    if (panelState.runtime.running && panelState.visitedStepKeys.has(LAST_SIGNUP_FORM_STEP_KEY)) {
+    // 检测页面跳转：无论是运行中还是已停止，只要之前访问过表单步骤且当前有待确认的账号，都应更新状态
+    const currentRecord = getCurrentAccountRecord();
+    const hasVisitedFormSteps = panelState.visitedStepKeys.has(LAST_SIGNUP_FORM_STEP_KEY);
+    const isPendingVerification = currentRecord && currentRecord.status === "pending";
+
+    if ((panelState.runtime.running || isPendingVerification) && hasVisitedFormSteps) {
       const status = isLikelySuccessUrl(response.url) ? "success" : "pending";
       const message = status === "success"
         ? "页面已跳转到微软账号后续页面，判定为注册成功。"
@@ -1074,8 +1122,17 @@ function logPageTransition(response = {}) {
 
   const stepNumber = getStepNumber(status.stepKey || "review") || STEP_DEFINITIONS.length;
   if (Array.isArray(status.errors) && status.errors.length) {
-    void updateCurrentAccountRecord("failed", status.errors[0]).catch(() => {});
-    appendLog({ level: "error", step: stepNumber, message: status.errors[0] });
+    const errorMsg = status.errors[0];
+    const isUsernameTaken = /已被占用|已存在|已使用|already (taken|in use|exists)/i.test(errorMsg);
+
+    void updateCurrentAccountRecord("failed", errorMsg).catch(() => {});
+    appendLog({ level: "error", step: stepNumber, message: errorMsg });
+
+    if (isUsernameTaken) {
+      void saveRuntime({ running: false }).catch(() => {});
+      setStatus(`用户名已被占用，流程已停止：${errorMsg}`, "error");
+      appendLog({ level: "error", step: stepNumber, message: `检测到用户名被占用，自动流程已停止。` });
+    }
     return;
   }
 
@@ -1217,9 +1274,19 @@ async function handleFillResponse(response, sourceLabel) {
   const stepNumber = getStepNumber(result.step || result.continueStep || "review") || STEP_DEFINITIONS.length;
 
   if (Array.isArray(result.errors) && result.errors.length) {
-    setStatus(`${sourceLabel}已执行，但页面返回错误：${result.errors[0]}`, "warn");
-    appendLog({ level: "error", step: stepNumber, message: result.errors[0] });
-    await updateCurrentAccountRecord("failed", result.errors[0]);
+    const errorMsg = result.errors[0];
+    const isUsernameTaken = /已被占用|已存在|已使用|already (taken|in use|exists)/i.test(errorMsg);
+
+    setStatus(`${sourceLabel}已执行，但页面返回错误：${errorMsg}`, "warn");
+    appendLog({ level: "error", step: stepNumber, message: errorMsg });
+    await updateCurrentAccountRecord("failed", errorMsg);
+
+    if (isUsernameTaken) {
+      await saveRuntime({ running: false });
+      setStatus(`用户名已被占用，流程已停止：${errorMsg}`, "error");
+      appendLog({ level: "error", step: stepNumber, message: `检测到用户名被占用，自动流程已停止。` });
+    }
+
     await refreshPageStatus();
     return;
   }
@@ -1422,6 +1489,26 @@ async function handleStart() {
   try {
     await saveProfile(false);
     const currentStepIndex = getCurrentStepIndex();
+    const currentRecord = getCurrentAccountRecord();
+    const isLastStep = currentStepIndex >= STEP_INDEX_BY_KEY["review"];
+    const isSuccess = currentRecord?.status === "success";
+
+    if (isLastStep && isSuccess) {
+      panelState.visitedStepKeys = new Set();
+      panelState.lastPageSignature = "";
+      panelState.page = { supported: false, status: {} };
+      panelState.logs = [];
+      elements.logArea.innerHTML = "";
+      await regenerateProfileForReset();
+      await savePanelState();
+      await saveRuntime({ running: false, skippedSteps: [] });
+      await beginFlowFromSignupPage({
+        skippedSteps: [],
+        source: "header-auto-run",
+        startMessage: "流程已完成，已自动重置并从第 1 步重新开始。"
+      });
+      return;
+    }
 
     if (!currentStepIndex || currentStepIndex <= 1) {
       await beginFlowFromSignupPage({
@@ -1561,6 +1648,40 @@ elements.recordsOverlay.addEventListener("click", (event) => {
 chrome.tabs?.onActivated?.addListener(() => {
   refreshPageStatus().catch(() => {});
 });
+
+// 定期轮询页面状态，检测验证完成后的页面跳转
+let pollingTimer = null;
+function startPagePolling() {
+  if (pollingTimer) return;
+  pollingTimer = setInterval(() => {
+    if (panelState.runtime.running) {
+      refreshPageStatus().catch(() => {});
+    }
+  }, 3000);
+}
+function stopPagePolling() {
+  if (pollingTimer) {
+    clearInterval(pollingTimer);
+    pollingTimer = null;
+  }
+}
+
+// 在运行时启动轮询，停止时清除
+const originalSaveRuntime = saveRuntime;
+saveRuntime = async function patchedSaveRuntime(partial = {}) {
+  const result = await originalSaveRuntime(partial);
+  if (partial.running === true) {
+    startPagePolling();
+  } else if (partial.running === false) {
+    stopPagePolling();
+  }
+  return result;
+};
+
+// 初始化时如果已在运行则启动轮询
+if (panelState.runtime.running) {
+  startPagePolling();
+}
 
 chrome.tabs?.onUpdated?.addListener(() => {
   refreshPageStatus().catch(() => {});

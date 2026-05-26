@@ -677,6 +677,30 @@ h2 {
   color: #dce8ef;
 }
 
+.step-confirm-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(76, 175, 80, 0.3);
+  background: rgba(76, 175, 80, 0.1);
+  color: #4caf50;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.step-confirm-btn:hover {
+  border-color: rgba(76, 175, 80, 0.5);
+  background: rgba(76, 175, 80, 0.2);
+  color: #66bb6a;
+}
+
 .step-status-mark {
   min-width: 18px;
   text-align: center;
@@ -781,6 +805,12 @@ h2 {
   flex-wrap: nowrap;
 }
 
+.account-records-toolbar .btn-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .account-records-stats {
   display: flex;
   align-items: center;
@@ -862,8 +892,15 @@ h2 {
 .record-row-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
+}
+
+.record-email-wrap {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
 }
 
 .record-row-meta {
@@ -890,7 +927,6 @@ h2 {
 }
 
 .record-email {
-  flex: 1;
   min-width: 0;
   color: var(--ink);
   font-size: 14px;
@@ -898,6 +934,35 @@ h2 {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.record-email-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s, color 0.15s;
+  flex-shrink: 0;
+}
+
+.record-email-copy:hover {
+  color: var(--accent);
+}
+
+.record-row:hover .record-email-copy {
+  opacity: 1;
+}
+
+.record-email-copy.copied {
+  color: var(--success);
 }
 
 .record-password,
