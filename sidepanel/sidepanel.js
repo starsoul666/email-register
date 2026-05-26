@@ -38,6 +38,7 @@ const DEFAULT_PROFILE = {
   emailType: "outlook.com",
   memberName: "",
   password: "",
+  randomPassword: false,
   fullName: "",
   englishFullName: "",
   firstName: "",
@@ -91,7 +92,8 @@ const mergeGeneratedProfileForReset = typeof profileUtils.mergeGeneratedProfileF
   : (currentProfile = {}, generatedProfile = {}) => ({
     ...generatedProfile,
     autoFill: currentProfile.autoFill !== false,
-    autoContinue: currentProfile.autoContinue !== false
+    autoContinue: currentProfile.autoContinue !== false,
+    randomPassword: currentProfile.randomPassword === true
   });
 
 const elements = {
@@ -99,6 +101,7 @@ const elements = {
   emailPrefix: document.getElementById("email-prefix"),
   emailType: document.getElementById("email-type"),
   globalPassword: document.getElementById("global-password"),
+  randomPassword: document.getElementById("random-password"),
   profileSectionBody: document.getElementById("profile-section-body"),
   rawInput: document.getElementById("raw-input"),
   pageStatus: document.getElementById("page-status"),
@@ -402,6 +405,7 @@ function collectFormProfile() {
     gender: normalizeGender(formData.get("gender")),
     autoFill: document.getElementById("auto-fill").checked,
     autoContinue: document.getElementById("auto-continue").checked,
+    randomPassword: elements.randomPassword.checked,
     updatedAt: new Date().toISOString()
   };
 }
@@ -455,6 +459,7 @@ function applyProfileToForm(profile = {}) {
   elements.emailPrefix.value = next.emailPrefix || "";
   elements.emailType.value = normalizeEmailType(next.emailType);
   elements.globalPassword.value = next.password || "";
+  elements.randomPassword.checked = next.randomPassword === true;
   document.getElementById("member-name").value = next.memberName || "";
   document.getElementById("password").value = next.password || "";
   document.getElementById("full-name").value = next.fullName || "";
@@ -1273,7 +1278,19 @@ function pad2(value) {
   return String(value).padStart(2, "0");
 }
 
+function generateRandomPassword() {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  let password = "";
+  for (let i = 0; i < 12; i++) {
+    password += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return password;
+}
+
 function buildGeneratedPassword() {
+  if (elements.randomPassword.checked) {
+    return generateRandomPassword();
+  }
   const configured = String(elements.globalPassword.value || "").trim();
   if (configured) return configured;
   const randomSuffix = Math.floor(1000 + Math.random() * 9000);
@@ -1523,6 +1540,11 @@ document.getElementById("full-name").addEventListener("input", updateNamePreview
 document.getElementById("first-name").addEventListener("input", updateNamePreview);
 document.getElementById("last-name").addEventListener("input", updateNamePreview);
 elements.globalPassword.addEventListener("input", () => syncPasswordFields("global"));
+elements.randomPassword.addEventListener("change", () => {
+  if (elements.randomPassword.checked) {
+    syncPasswordFields("global");
+  }
+});
 document.getElementById("password").addEventListener("input", () => syncPasswordFields("form"));
 elements.resetConfirmModal.addEventListener("click", (event) => {
   if (event.target === elements.resetConfirmModal) {
