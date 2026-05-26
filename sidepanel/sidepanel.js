@@ -16,7 +16,8 @@ const RECORD_STATUS_LABELS = {
 };
 const SUCCESS_URL_PATTERNS = [
   /^https:\/\/outlook\.live\.com\//i,
-  /^https:\/\/account\.microsoft\.com\//i
+  /^https:\/\/account\.microsoft\.com\//i,
+  /^https:\/\/privacynotice\.account\.microsoft\.com\//i
 ];
 const STEP_DEFINITIONS = [
   { key: "open", title: "打开注册页", skippable: false },
