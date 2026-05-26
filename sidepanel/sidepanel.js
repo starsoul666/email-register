@@ -129,6 +129,7 @@ const elements = {
   recordsStatPending: document.getElementById("records-stat-pending"),
   btnCloseRecords: document.getElementById("btn-close-records"),
   btnClearRecords: document.getElementById("btn-clear-records"),
+  btnExportRecords: document.getElementById("btn-export-records"),
   resetConfirmModal: document.getElementById("reset-confirm-modal"),
   resetConfirmMessage: document.getElementById("reset-confirm-message"),
   btnResetConfirmClose: document.getElementById("btn-reset-confirm-close"),
@@ -618,6 +619,26 @@ async function clearAccountRecords() {
   renderAccountRecords();
   await chrome.storage.local.set({ [ACCOUNT_RECORDS_KEY]: [] });
   appendLog({ level: "info", message: "账号记录已清理。" });
+}
+
+function exportAccountRecords() {
+  const records = panelState.accountRecords;
+  if (!records.length) {
+    setStatus("暂无账号记录可导出。", "warn");
+    appendLog({ level: "warn", message: "导出失败：暂无账号记录。" });
+    return;
+  }
+
+  const lines = records.map((record) => `${record.memberName}----${record.password || ""}`);
+  const text = lines.join("\n");
+
+  navigator.clipboard.writeText(text).then(() => {
+    setStatus(`已导出 ${records.length} 条账号记录到剪贴板。`);
+    appendLog({ level: "ok", message: `已导出 ${records.length} 条账号记录到剪贴板，格式：邮箱----密码` });
+  }).catch(() => {
+    setStatus("复制到剪贴板失败，请重试。", "error");
+    appendLog({ level: "error", message: "导出失败：无法复制到剪贴板。" });
+  });
 }
 
 async function upsertAccountRecord(record = {}) {
@@ -1490,6 +1511,7 @@ elements.btnClearLog.addEventListener("click", clearLogs);
 elements.btnClearRecords.addEventListener("click", () => {
   clearAccountRecords().catch(() => {});
 });
+elements.btnExportRecords.addEventListener("click", exportAccountRecords);
 elements.btnCloseRecords.addEventListener("click", () => {
   isRecordsExpanded = false;
   updateRecordsPanelUi();
